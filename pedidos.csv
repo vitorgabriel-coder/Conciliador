@@ -1,0 +1,4 @@
+pedido_id,payment_id,valor_bruto_centavos,taxa_centavos
+001,P1,10000,300
+"Loja, 002",P2,5000,150
+003,P3,2000,60

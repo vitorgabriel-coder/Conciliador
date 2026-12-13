@@ -1,0 +1,4 @@
+payment_id,pedido_id,resultado,esperado_centavos,recebido_centavos,diferenca_centavos
+P2,"Loja, 002",Valor divergente,4850,4800,-50
+P3,003,Repasse pendente,1940,,
+P4,,Repasse sem pedido,,1200,
