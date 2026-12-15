@@ -15,7 +15,7 @@ data Pedido = Pedido
 
 newtype Repasse = Repasse { recebido :: Centavos } deriving (Eq, Show)
 
--- A chave do mapa já identifica o pagamento.
+
 data Resultado
   = Conciliado Pedido
   | ValorDivergente Pedido Repasse

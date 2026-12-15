@@ -59,7 +59,7 @@ repasses = validar ["payment_id","valor_liquido_centavos"] linha
       pure (chave, Repasse valor)
     linha _ = Left "esperadas 2 colunas"
 
--- Preserva linhas vazias para rejeitá-las e respeita campos multilinha.
+
 registro :: B.ByteString -> Validacao ([Text], B.ByteString)
 registro bs =
   case A.feed (A.parse parser bs) B.empty of
