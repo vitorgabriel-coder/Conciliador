@@ -19,10 +19,10 @@ cabal run conciliador -- pedidos.csv repasses.csv --saida divergencias.csv
 O primeiro `--` separa os argumentos do Cabal dos argumentos da aplicação. Ambiente verificado em Linux com GHC 9.0.2 e cabal-install 3.4.1.0.
 
 ```text
-Pagamentos: 4
-Conciliado: 1
-Valor divergente: 1
-Repasse pendente: 1
+Pagamentos: 16
+Conciliado: 9
+Valor divergente: 4
+Repasse pendente: 2
 Repasse sem pedido: 1
 ```
 
@@ -32,14 +32,23 @@ Compare o arquivo gerado com `esperado.csv`. No PowerShell, o comando abaixo nã
 Compare-Object (Get-Content esperado.csv) (Get-Content divergencias.csv)
 ```
 
-| Pagamento | Esperado | Recebido | Diferença | Decisão |
-|---|---:|---:|---:|---|
-| P1 | 9700 | 9700 | 0 | Conciliado, fora do CSV |
-| P2 | 4850 | 4800 | −50 | Valor divergente |
-| P3 | 1940 | — | — | Repasse pendente |
-| P4 | — | 1200 | — | Repasse sem pedido |
+## Lote fictício da loja
 
-Para P2, o pedido de R$ 50,00 tem taxa de R$ 1,50. Faltaram R$ 0,50. Uma diferença positiva indica recebimento a maior. Valores desconhecidos ficam vazios no CSV. Zero é um valor observado.
+O lote contém 15 pedidos e 14 repasses em ordens diferentes. São 16 chaves distintas e 7 linhas de revisão. Os valores abaixo estão em centavos.
+
+| Pagamento | Esperado | Recebido | Diferença | Resultado |
+|---|---:|---:|---:|---|
+| PAY-1001 | 12600 | 12600 | 0 | Conciliado |
+| PAY-1002 | 4590 | 4590 | 0 | Conciliado, com taxa zero |
+| PAY-1008 | 582 | — | — | Repasse pendente |
+| PAY-1010 | 12076 | — | — | Repasse pendente |
+| PAY-1012 | 18420 | 18370 | −50 | Valor divergente |
+| PAY-1013 | 6547 | 6647 | +100 | Valor divergente |
+| PAY-1014 | 1251 | 0 | −1251 | Valor divergente |
+| PAY-1015 | 28120 | 28119 | −1 | Valor divergente |
+| PAY-1016 | — | 7390 | — | Repasse sem pedido |
+
+PAY-1014 tem um repasse registrado de R$ 0,00. PAY-1008 tem o campo recebido em branco no relatório porque seu repasse está ausente. Os pedidos com vírgula, aspas e acentos demonstram a leitura e a escrita de campos CSV. O identificador `000014` preserva os zeros à esquerda.
 
 ## Etapa 1 — verificar o domínio isoladamente
 
@@ -62,7 +71,7 @@ Confira 4850, −50, um RepassePendente e um Conciliado, nessa ordem. Experiment
 
 `Resultado` é uma soma de quatro alternativas, semelhante a uma sealed interface com records em Java. RepasseSemPedido carrega apenas Repasse. Não existe campo pedido que precise receber null. ValorDivergente guarda os dois dados de origem e a diferença é calculada a partir deles. A função pura pode ser testada sem disco, relógio ou mocks.
 
-O cruzamento equivale a um FULL OUTER JOIN. Em `mergeWithKey`, a primeira função trata chaves comuns. As outras duas tratam as exclusivas de cada lado. Retornar Just mantém a chave. Um INNER JOIN esconderia P3 e P4. Construir os mapas custa O(n log n) para n registros totais e o lote cabe em memória por premissa. O relatório segue a ordem textual das chaves.
+O cruzamento equivale a um FULL OUTER JOIN. Em `mergeWithKey`, a primeira função trata chaves comuns. As outras duas tratam as exclusivas de cada lado. Retornar Just mantém a chave. Um INNER JOIN esconderia PAY-1008, PAY-1010 e PAY-1016. Construir os mapas custa O(n log n) para n registros totais e o lote cabe em memória por premissa. O relatório segue a ordem textual das chaves.
 
 ## Etapa 2 — validar os arquivos
 
@@ -82,9 +91,9 @@ A validação retorna Either. Left descreve a primeira falha e Right entrega o m
 
 ## Etapa 3 — demonstrar a CLI em entrevista
 
-1. Execute o exemplo. Explique por que seis linhas de dados representam quatro pagamentos distintos e apenas três exigem revisão.
-2. Em uma cópia de repasses.csv, troque 4800 por 4850. Execute com a cópia e mostre que P2 desapareceu do relatório.
-3. Acrescente uma segunda linha `P1,9700` à cópia. Execute de novo. Mostre o erro de duplicidade e o relatório preservado. No PowerShell, confira o código com `$LASTEXITCODE`.
+1. Execute o exemplo. Explique por que 29 linhas de dados representam 16 pagamentos distintos e 7 exigem revisão.
+2. Em uma cópia de repasses.csv, troque o repasse de PAY-1012 de 18370 para 18420. Execute com a cópia e confira que esse pagamento saiu do relatório e foi contado como conciliado.
+3. Acrescente uma segunda linha `PAY-1001,12600` à cópia. Execute de novo. Mostre o erro de duplicidade e o relatório preservado. No PowerShell, confira o código com `$LASTEXITCODE`.
 4. Abra `test/Spec.hs`. Mostre o teste de zero recebido, o de aspas incompletas e o de falha no fim do arquivo. Explique por que são problemas diferentes.
 
 ## Evoluções
