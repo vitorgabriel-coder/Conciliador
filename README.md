@@ -1,1 +1,92 @@
-# Projeto-Haskell
+# Conciliador de pagamentos
+
+Uma loja precisa conferir se o provedor repassou o líquido de cada pedido pago. A CLI cruza dois arquivos pela união dos identificadores de pagamento e gera uma fila de revisão. O resumo inclui todos os pagamentos. O CSV inclui somente os que precisam de análise.
+
+## Executar
+
+Instale GHC e cabal-install pelo [GHCup](https://www.haskell.org/ghcup/). GHC compila Haskell. O Cabal descreve os componentes e as dependências em `conciliador.cabal`. O comando `cabal` resolve essas dependências, compila e executa o projeto. Se você usa Maven, o arquivo .cabal cumpre parte do papel do pom.xml.
+
+Abra o terminal na pasta que contém `conciliador.cabal`. Na primeira execução com acesso à internet, atualize o índice de pacotes.
+
+```sh
+ghc --version
+cabal --version
+cabal update
+cabal test --test-show-details=direct
+cabal run conciliador -- pedidos.csv repasses.csv --saida divergencias.csv
+```
+
+O primeiro `--` separa os argumentos do Cabal dos argumentos da aplicação. Ambiente verificado em Linux com GHC 9.0.2 e cabal-install 3.4.1.0.
+
+```text
+Pagamentos: 4
+Conciliado: 1
+Valor divergente: 1
+Repasse pendente: 1
+Repasse sem pedido: 1
+```
+
+Compare o arquivo gerado com `esperado.csv`. No PowerShell, o comando abaixo não imprime diferenças quando as linhas coincidem.
+
+```powershell
+Compare-Object (Get-Content esperado.csv) (Get-Content divergencias.csv)
+```
+
+| Pagamento | Esperado | Recebido | Diferença | Decisão |
+|---|---:|---:|---:|---|
+| P1 | 9700 | 9700 | 0 | Conciliado, fora do CSV |
+| P2 | 4850 | 4800 | −50 | Valor divergente |
+| P3 | 1940 | — | — | Repasse pendente |
+| P4 | — | 1200 | — | Repasse sem pedido |
+
+Para P2, o pedido de R$ 50,00 tem taxa de R$ 1,50. Faltaram R$ 0,50. Uma diferença positiva indica recebimento a maior. Valores desconhecidos ficam vazios no CSV. Zero é um valor observado.
+
+## Etapa 1 — verificar o domínio isoladamente
+
+Leia `src/Dominio.hs`. A chave do mapa é o payment_id. Os registros armazenam apenas os dados específicos de cada lado. Abra `cabal repl lib:conciliador` e rode no GHCi:
+
+```haskell
+:set -XOverloadedStrings
+import Dominio
+import qualified Data.Map.Strict as M
+let p = Pedido "002" 5000 150
+esperado p
+diferenca p (Repasse 4800)
+let ps = M.singleton "P2" p
+conciliar ps M.empty
+conciliar ps (M.singleton "P2" (Repasse 4850))
+:quit
+```
+
+Confira 4850, −50, um RepassePendente e um Conciliado, nessa ordem. Experimente trocar 4850 por 4900 e preveja a diferença antes de executar.
+
+`Resultado` é uma soma de quatro alternativas, semelhante a uma sealed interface com records em Java. RepasseSemPedido carrega apenas Repasse. Não existe campo pedido que precise receber null. ValorDivergente guarda os dois dados de origem e a diferença é calculada a partir deles. A função pura pode ser testada sem disco, relógio ou mocks.
+
+O cruzamento equivale a um FULL OUTER JOIN. Em `mergeWithKey`, a primeira função trata chaves comuns. As outras duas tratam as exclusivas de cada lado. Retornar Just mantém a chave. Um INNER JOIN esconderia P3 e P4. Construir os mapas custa O(n log n) para n registros totais e o lote cabe em memória por premissa. O relatório segue a ordem textual das chaves.
+
+## Etapa 2 — validar os arquivos
+
+Leia `src/Arquivos.hs`. Use CSV UTF-8, com ou sem BOM, separador vírgula e finais LF ou CRLF. Os cabeçalhos devem seguir a ordem exata abaixo.
+
+- pedidos.csv — `pedido_id,payment_id,valor_bruto_centavos,taxa_centavos`
+- repasses.csv — `payment_id,valor_liquido_centavos`
+
+O cassava interpreta aspas, aspas duplicadas e campos multilinha. O contador indica registros lógicos, incluindo o cabeçalho como 1. Aceita-se somente o cabeçalho para representar um lote vazio. Uma linha em branco é inválida.
+
+- BRL em centavos inteiros. Integer evita arredondamento binário e limites de inteiros de largura fixa. Por escolha do MVP, só aceitamos dígitos de 0 a 9 e taxa até o bruto.
+- Os campos são obrigatórios. Espaços nas extremidades são removidos. IDs são texto, preservam zeros à esquerda e diferenciam maiúsculas de minúsculas.
+- Um payment_id pode aparecer uma vez em cada arquivo. A validação verifica a existência da chave antes da inserção. Inserir diretamente poderia sobrescrever um pagamento.
+- A janela é a dos arquivos fornecidos. Pendente indica ausência nessa janela. Para afirmar atraso seria preciso conhecer o vencimento.
+
+A validação retorna Either. Left descreve a primeira falha e Right entrega o mapa. Erros de entrada encerram a execução com código diferente de zero. Divergências de negócio são resultados válidos e retornam sucesso. Após validar os dois lotes, o programa escreve em um temporário no diretório de destino e só então renomeia o arquivo. Uma execução válida substitui o relatório anterior. Use um caminho de saída distinto das entradas.
+
+## Etapa 3 — demonstrar a CLI em entrevista
+
+1. Execute o exemplo. Explique por que seis linhas de dados representam quatro pagamentos distintos e apenas três exigem revisão.
+2. Em uma cópia de repasses.csv, troque 4800 por 4850. Execute com a cópia e mostre que P2 desapareceu do relatório.
+3. Acrescente uma segunda linha `P1,9700` à cópia. Execute de novo. Mostre o erro de duplicidade e o relatório preservado. No PowerShell, confira o código com `$LASTEXITCODE`.
+4. Abra `test/Spec.hs`. Mostre o teste de zero recebido, o de aspas incompletas e o de falha no fim do arquivo. Explique por que são problemas diferentes.
+
+## Evoluções
+
+Repasses parciais exigiriam identificar cada evento separadamente e definir quando somá-los. Estornos exigiriam regras de sinal e data. Uma API e um banco de dados poderiam reutilizar o domínio com outros adaptadores. Para lotes grandes, avalie processamento por partições ou junção de fluxos ordenados.
