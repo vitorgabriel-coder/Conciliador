@@ -1,0 +1,29 @@
+cabal-version: 2.4
+name: conciliador
+version: 0.1.0.0
+synopsis: Conciliação de pagamentos em BRL
+extra-source-files: README.md, pedidos.csv, repasses.csv, esperado.csv
+
+common config
+  default-language: Haskell2010
+  ghc-options: -Wall
+  build-depends: base >=4.14 && <5, bytestring, containers, text, directory, filepath
+
+library
+  import: config
+  hs-source-dirs: src
+  exposed-modules: Dominio, Arquivos
+  build-depends: cassava >=0.5.3 && <0.6, attoparsec, vector
+
+executable conciliador
+  import: config
+  hs-source-dirs: app
+  main-is: Main.hs
+  build-depends: conciliador
+
+test-suite testes
+  import: config
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Spec.hs
+  build-depends: conciliador
