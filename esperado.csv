@@ -1,4 +1,8 @@
 payment_id,pedido_id,resultado,esperado_centavos,recebido_centavos,diferenca_centavos
-P2,"Loja, 002",Valor divergente,4850,4800,-50
-P3,003,Repasse pendente,1940,,
-P4,,Repasse sem pedido,,1200,
+PAY-1008,LOJA-0008,Repasse pendente,582,,
+PAY-1010,LOJA-0010,Repasse pendente,12076,,
+PAY-1012,"São Paulo, LOJA-0012",Valor divergente,18420,18370,-50
+PAY-1013,"Norte ""B"", LOJA-0013",Valor divergente,6547,6647,100
+PAY-1014,000014,Valor divergente,1251,0,-1251
+PAY-1015,LOJA-0015,Valor divergente,28120,28119,-1
+PAY-1016,,Repasse sem pedido,,7390,
